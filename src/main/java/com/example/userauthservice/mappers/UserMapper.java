@@ -1,5 +1,6 @@
 package com.example.userauthservice.mappers;
 
+import com.example.userauthservice.dtos.LoginUserResDto;
 import com.example.userauthservice.dtos.RegisterUserReqDto;
 import com.example.userauthservice.dtos.RegisterUserResDto;
 import com.example.userauthservice.models.User;
@@ -13,13 +14,21 @@ public class UserMapper {
         user.setEmailId(dto.getEmailId());
         user.setFirstName(dto.getFirstName());
         user.setLastName(dto.getLastName());
-        user.setPassword(dto.getPassword());
         user.setPhoneNumber(dto.getPhoneNumber());
         return user;
     }
 
     public RegisterUserResDto UserToRegisterUserResDto(User user){
         RegisterUserResDto dto = new RegisterUserResDto();
+        dto.setEmailId(user.getEmailId());
+        dto.setFirstName(user.getFirstName());
+        dto.setLastName(user.getLastName());
+        dto.setPhoneNumber(user.getPhoneNumber());
+        return dto;
+    }
+
+    public LoginUserResDto UserToLoginUserResDto(User user){
+        LoginUserResDto dto = new LoginUserResDto();
         dto.setEmailId(user.getEmailId());
         dto.setFirstName(user.getFirstName());
         dto.setLastName(user.getLastName());

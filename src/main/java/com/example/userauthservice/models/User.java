@@ -1,9 +1,6 @@
 package com.example.userauthservice.models;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
+import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,7 +14,11 @@ import java.util.Set;
 public class User extends BaseModel{
     private String firstName;
     private String lastName;
+
+    @Column(nullable = false, unique = true)
     private String emailId;
+
+    @Column(nullable = false)
     private String password;
     private String phoneNumber;
 
