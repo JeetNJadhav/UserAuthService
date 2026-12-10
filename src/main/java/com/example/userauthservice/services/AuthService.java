@@ -1,5 +1,6 @@
 package com.example.userauthservice.services;
 
+import com.example.userauthservice.configs.SessionProperties;
 import com.example.userauthservice.dtos.LoginUserReqDto;
 import com.example.userauthservice.dtos.LoginUserResDto;
 import com.example.userauthservice.dtos.RegisterUserReqDto;
@@ -7,13 +8,22 @@ import com.example.userauthservice.exceptions.EmailAlreadyInUseException;
 import com.example.userauthservice.exceptions.InvalidCredentialsException;
 import com.example.userauthservice.mappers.UserMapper;
 import com.example.userauthservice.models.Role;
+import com.example.userauthservice.models.Status;
 import com.example.userauthservice.models.User;
+import com.example.userauthservice.models.UserSession;
 import com.example.userauthservice.repos.RoleRepo;
 import com.example.userauthservice.repos.UserRepo;
+import com.example.userauthservice.repos.UserSessionRepo;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import org.antlr.v4.runtime.misc.Pair;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.crypto.SecretKey;
 import java.util.*;
 
 @Service
@@ -21,15 +31,22 @@ public class AuthService implements IAuthService{
 
     private final UserRepo userRepo;
     private final RoleRepo roleRepo;
+    private final UserSessionRepo userSessionRepo;
     private final PasswordEncoder passwordEncoder;
     private final UserMapper userMapper;
+    private final SecretKey secretKey;
+    private final SessionProperties sessionProperties;
 
     public AuthService(UserRepo userRepo, PasswordEncoder passwordEncoder,
-                       RoleRepo roleRepo, UserMapper userMapper){
+                       RoleRepo roleRepo, UserMapper userMapper, SecretKey secretKey,
+                       UserSessionRepo userSessionRepo, SessionProperties sessionProperties){
         this.userRepo = userRepo;
         this.passwordEncoder = passwordEncoder;
         this.roleRepo = roleRepo;
         this.userMapper = userMapper;
+        this.secretKey = secretKey;
+        this.userSessionRepo = userSessionRepo;
+        this.sessionProperties = sessionProperties;
     }
 
     @Transactional
@@ -54,15 +71,99 @@ public class AuthService implements IAuthService{
         return userRepo.save(user);
     }
 
+    private String createSession(User user){
+        //Token Generation
+        long currentTime = System.currentTimeMillis();
+        long expiryTime = currentTime + sessionProperties.getSessionDurationMs();
+
+        Map<String,Object> claims = new HashMap<>();
+        claims.put("user_id", user.getId());
+        claims.put("generated_by","scaler");
+        List<String> roles = new ArrayList<>();
+        for (Role role : user.getRoleList()) {
+            roles.add(role.getValue());
+        }
+        claims.put("access",roles);
+
+        String token = Jwts.builder()
+                .claims(claims)
+                .issuedAt(new Date(currentTime))
+                .expiration(new Date(expiryTime))
+                .signWith(secretKey)
+                .compact();
+
+        UserSession userSession = new UserSession();
+        userSession.setExpiry(expiryTime);
+        userSession.setToken(token);
+        userSession.setUser(user);
+        userSessionRepo.save(userSession);
+
+        return token;
+    }
+
+
     @Override
-    public User loginUser(LoginUserReqDto reqDto) {
+    public Pair<User, String> loginUser(LoginUserReqDto reqDto) {
         Optional<User> userDb = userRepo.findByEmailId(reqDto.getEmailId());
 
-        if(userDb.isEmpty()) throw new InvalidCredentialsException("Invalid email or password");
+        if(userDb.isEmpty())
+            throw new InvalidCredentialsException("Invalid email or password");
 
         if(!passwordEncoder.matches(reqDto.getPassword(), userDb.get().getPassword()))
             throw new InvalidCredentialsException("Invalid email or password");
 
-        return userDb.get();
+        String token = createSession(userDb.get());
+
+        return new Pair<>(userDb.get(), token);
+    }
+
+    @Override
+    public Boolean validateToken(String token) {
+
+        if(token == null || token.isBlank()) return false;
+
+        Claims claims;
+
+        try {
+            claims = Jwts.parser()
+                    .verifyWith(secretKey)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
+
+        // 2. Ensure expiration claim exists
+        if (claims.getExpiration() == null) {
+            return false;
+        }
+
+        // 3. Retrieve session
+        Optional<UserSession> optionalSession =
+                userSessionRepo.findByToken(token);
+
+        if (optionalSession.isEmpty()) {
+            return false;
+        }
+
+        UserSession session = optionalSession.get();
+
+        // 4. Validate session status
+        if (session.getStatus() == Status.INACTIVE) {
+            return false;
+        }
+
+        // 5. Validate session expiry
+        if (session.getExpiry() <= System.currentTimeMillis()) {
+            session.setStatus(Status.INACTIVE);
+            userSessionRepo.save(session);
+            return false;
+        }
+
+        // 6. Validate user identity
+        return session.getUser().getId().toString()
+                .equals(String.valueOf(claims.get("user_id")));
     }
 }
