@@ -1,0 +1,28 @@
+package com.example.userauthservice.configs;
+import org.springframework.http.ResponseCookie;
+
+import java.time.Duration;
+
+public class SessionCookieFactory {
+    public static final String COOKIE_NAME = "auth_session_id";
+
+    public ResponseCookie create(String token, long durationMs){
+        return ResponseCookie.from(COOKIE_NAME, token)
+                .httpOnly(true)
+                .secure(true)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(Duration.ofMillis(durationMs))
+                .build();
+    }
+
+    public ResponseCookie clear(){
+        return ResponseCookie.from(COOKIE_NAME, "")
+                .httpOnly(true)
+                .secure(true)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+    }
+}

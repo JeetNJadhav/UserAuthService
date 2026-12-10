@@ -1,13 +1,16 @@
 package com.example.userauthservice.controllers;
 
-import com.example.userauthservice.dtos.LoginUserReqDto;
-import com.example.userauthservice.dtos.LoginUserResDto;
-import com.example.userauthservice.dtos.RegisterUserReqDto;
-import com.example.userauthservice.dtos.RegisterUserResDto;
+import com.example.userauthservice.configs.SessionCookieFactory;
+import com.example.userauthservice.configs.SessionProperties;
+import com.example.userauthservice.dtos.*;
 import com.example.userauthservice.mappers.UserMapper;
+import com.example.userauthservice.models.User;
 import com.example.userauthservice.services.AuthService;
 import jakarta.validation.Valid;
+import org.antlr.v4.runtime.misc.Pair;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -16,10 +19,15 @@ public class AuthController {
 
     private final AuthService authService;
     private final UserMapper userMapper;
+    private final SessionProperties sessionProperties;
+    private final SessionCookieFactory sessionCookieFactory;
 
-    public AuthController(AuthService authService, UserMapper userMapper){
+    public AuthController(AuthService authService, UserMapper userMapper,
+                          SessionProperties sessionProperties, SessionCookieFactory sessionCookieFactory){
         this.authService = authService;
         this.userMapper = userMapper;
+        this.sessionProperties = sessionProperties;
+        this.sessionCookieFactory = sessionCookieFactory;
     }
 
     @PostMapping("/register")
@@ -29,7 +37,19 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public LoginUserResDto login(@Valid @RequestBody LoginUserReqDto reqDto){
-        return userMapper.UserToLoginUserResDto(authService.loginUser(reqDto));
+    public ResponseEntity<LoginUserResDto> login(@Valid @RequestBody LoginUserReqDto reqDto){
+        Pair<User, String> userDetails = authService.loginUser(reqDto);
+
+        HttpHeaders headers = new HttpHeaders();
+
+        headers.add(HttpHeaders.SET_COOKIE,
+                sessionCookieFactory.create(userDetails.b, sessionProperties.getSessionDurationMs()).toString());
+
+        return ResponseEntity.status(HttpStatus.OK).headers(headers).body(userMapper.UserToLoginUserResDto(userDetails.a));
+    }
+
+    @PostMapping("/validate")
+    public Boolean validateToken(@RequestBody ValidateTokenReqDto token){
+        return authService.validateToken(token.getToken());
     }
 }
