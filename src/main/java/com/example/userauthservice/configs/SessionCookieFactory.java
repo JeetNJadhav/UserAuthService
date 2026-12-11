@@ -1,8 +1,10 @@
 package com.example.userauthservice.configs;
 import org.springframework.http.ResponseCookie;
+import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
+@Component
 public class SessionCookieFactory {
     public static final String COOKIE_NAME = "auth_session_id";
 

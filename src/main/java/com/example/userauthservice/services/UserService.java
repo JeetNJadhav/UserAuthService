@@ -1,0 +1,36 @@
+package com.example.userauthservice.services;
+
+import com.example.userauthservice.dtos.UpdateProfileReqDto;
+import com.example.userauthservice.models.User;
+import com.example.userauthservice.repos.UserRepo;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class UserService implements IUserService {
+
+    private final IAuthService authService;
+    private final UserRepo userRepo;
+
+    public UserService(IAuthService authService, UserRepo userRepo){
+        this.authService = authService;
+        this.userRepo = userRepo;
+    }
+
+    @Override
+    public User getProfile(String token) {
+        return authService.getAuthenticatedUser(token);
+    }
+
+    @Override
+    @Transactional
+    public User updateProfile(String token, UpdateProfileReqDto reqDto) {
+        User user = authService.getAuthenticatedUser(token);
+
+        if(reqDto.getFirstName() != null) user.setFirstName(reqDto.getFirstName());
+        if(reqDto.getLastName() != null) user.setLastName(reqDto.getLastName());
+        if(reqDto.getPhoneNumber() != null) user.setPhoneNumber(reqDto.getPhoneNumber());
+
+        return userRepo.save(user);
+    }
+}

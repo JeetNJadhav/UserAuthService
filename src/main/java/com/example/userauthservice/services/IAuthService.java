@@ -9,4 +9,6 @@ public interface IAuthService {
     User registerUser(RegisterUserReqDto reqDto);
     Pair<User, String> loginUser(LoginUserReqDto reqDto);
     Boolean validateToken(String token);
+    void logout(String token);
+    User getAuthenticatedUser(String token);
 }

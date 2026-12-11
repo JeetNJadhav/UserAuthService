@@ -6,6 +6,7 @@ import com.example.userauthservice.dtos.LoginUserResDto;
 import com.example.userauthservice.dtos.RegisterUserReqDto;
 import com.example.userauthservice.exceptions.EmailAlreadyInUseException;
 import com.example.userauthservice.exceptions.InvalidCredentialsException;
+import com.example.userauthservice.exceptions.UnauthorizedException;
 import com.example.userauthservice.mappers.UserMapper;
 import com.example.userauthservice.models.Role;
 import com.example.userauthservice.models.Status;
@@ -101,7 +102,6 @@ public class AuthService implements IAuthService{
         return token;
     }
 
-
     @Override
     public Pair<User, String> loginUser(LoginUserReqDto reqDto) {
         Optional<User> userDb = userRepo.findByEmailId(reqDto.getEmailId());
@@ -117,13 +117,13 @@ public class AuthService implements IAuthService{
         return new Pair<>(userDb.get(), token);
     }
 
-    @Override
-    public Boolean validateToken(String token) {
+    private Optional<UserSession> findActiveSession(String token) {
 
-        if(token == null || token.isBlank()) return false;
+        if(token == null || token.isBlank()) return Optional.empty();
 
         Claims claims;
 
+        // 1. Verify signature and JWT expiry
         try {
             claims = Jwts.parser()
                     .verifyWith(secretKey)
@@ -132,12 +132,12 @@ public class AuthService implements IAuthService{
                     .getPayload();
 
         } catch (JwtException | IllegalArgumentException e) {
-            return false;
+            return Optional.empty();
         }
 
         // 2. Ensure expiration claim exists
         if (claims.getExpiration() == null) {
-            return false;
+            return Optional.empty();
         }
 
         // 3. Retrieve session
@@ -145,25 +145,54 @@ public class AuthService implements IAuthService{
                 userSessionRepo.findByToken(token);
 
         if (optionalSession.isEmpty()) {
-            return false;
+            return Optional.empty();
         }
 
         UserSession session = optionalSession.get();
 
-        // 4. Validate session status
+        // 4. Validate session status (logged out / invalidated)
         if (session.getStatus() == Status.INACTIVE) {
-            return false;
+            return Optional.empty();
         }
 
         // 5. Validate session expiry
         if (session.getExpiry() <= System.currentTimeMillis()) {
             session.setStatus(Status.INACTIVE);
             userSessionRepo.save(session);
-            return false;
+            return Optional.empty();
         }
 
         // 6. Validate user identity
-        return session.getUser().getId().toString()
-                .equals(String.valueOf(claims.get("user_id")));
+        if (!session.getUser().getId().toString()
+                .equals(String.valueOf(claims.get("user_id")))) {
+            return Optional.empty();
+        }
+
+        return Optional.of(session);
     }
+
+    @Override
+    public Boolean validateToken(String token) {
+        return findActiveSession(token).isPresent();
+    }
+
+    public User getAuthenticatedUser(String token) {
+        Optional<UserSession> session = findActiveSession(token);
+        if(session.isPresent()){
+            return session.get().getUser();
+        } else {
+            throw new UnauthorizedException("Invalid or expired session");
+        }
+    }
+
+    @Override
+    public void logout(String token) {
+        if(token == null || token.isBlank()) return;
+        Optional<UserSession> session = userSessionRepo.findByToken(token);
+        if(session.isEmpty()) return;
+        session.get().setStatus(Status.INACTIVE);
+        userSessionRepo.save(session.get());
+    }
+
+
 }
