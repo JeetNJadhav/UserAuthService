@@ -1,10 +1,14 @@
 package com.example.userauthservice.services;
 
 import com.example.userauthservice.dtos.UpdateProfileReqDto;
+import com.example.userauthservice.exceptions.UserNotFoundException;
 import com.example.userauthservice.models.User;
 import com.example.userauthservice.repos.UserRepo;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class UserService implements IUserService {
@@ -32,5 +36,16 @@ public class UserService implements IUserService {
         if(reqDto.getPhoneNumber() != null) user.setPhoneNumber(reqDto.getPhoneNumber());
 
         return userRepo.save(user);
+    }
+
+    @Override
+    public User getUserDetailsBasedOnId(String id) {
+
+        UUID uuidId = UUID.fromString(id);
+
+        Optional<User> user = userRepo.findById(uuidId);
+        if(user.isEmpty()) throw new UserNotFoundException("User Not Found!");
+
+        return user.get();
     }
 }

@@ -3,9 +3,13 @@ package com.example.userauthservice.mappers;
 import com.example.userauthservice.dtos.LoginUserResDto;
 import com.example.userauthservice.dtos.RegisterUserReqDto;
 import com.example.userauthservice.dtos.RegisterUserResDto;
-import com.example.userauthservice.dtos.UserProfileResDto;
+import com.example.userauthservice.dtos.UserDto;
+import com.example.userauthservice.models.Role;
 import com.example.userauthservice.models.User;
 import org.springframework.stereotype.Component;
+
+import java.util.HashSet;
+import java.util.Set;
 
 @Component
 public class UserMapper {
@@ -37,12 +41,21 @@ public class UserMapper {
         return dto;
     }
 
-    public UserProfileResDto UserToUserProfileResDto(User user){
-        UserProfileResDto dto = new UserProfileResDto();
+    public UserDto UserToUserProfileResDto(User user){
+        UserDto dto = new UserDto();
+        dto.setId(user.getId().toString());
         dto.setEmailId(user.getEmailId());
         dto.setFirstName(user.getFirstName());
         dto.setLastName(user.getLastName());
         dto.setPhoneNumber(user.getPhoneNumber());
+
+        Set<String> roles = new HashSet<>();
+        for(Role role: user.getRoleList()){
+            roles.add(role.getValue());
+        }
+
+        dto.setRoles(roles);
+
         return dto;
     }
 }
