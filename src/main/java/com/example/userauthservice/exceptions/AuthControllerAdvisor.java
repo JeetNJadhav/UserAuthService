@@ -13,18 +13,42 @@ import java.util.Map;
 public class AuthControllerAdvisor {
 
     @ExceptionHandler(EmailAlreadyInUseException.class)
-    public ResponseEntity<?> handleEmailInUse(EmailAlreadyInUseException e){
-        Map<String, Object> map = new HashMap<>();
-        map.put("status", 409);
-        map.put("message", e.getMessage());
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(map);
+    public ResponseEntity<Map<String, Object>> handleEmailInUse(
+            EmailAlreadyInUseException e) {
+        return buildResponse(HttpStatus.CONFLICT, e);
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)
-    public ResponseEntity<?> handleUserNotFound(InvalidCredentialsException e){
+    public ResponseEntity<Map<String, Object>> handleInvalidCredentials(
+            InvalidCredentialsException e) {
+        return buildResponse(HttpStatus.UNAUTHORIZED, e);
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleUserNotFound(
+            UserNotFoundException e) {
+        return buildResponse(HttpStatus.NOT_FOUND, e);
+    }
+
+    @ExceptionHandler(InvalidResetTokenException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidResetToken(
+            InvalidResetTokenException e) {
+        return buildResponse(HttpStatus.BAD_REQUEST, e);
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<Map<String, Object>> handleUnauthorized(
+            UnauthorizedException e) {
+        return buildResponse(HttpStatus.UNAUTHORIZED, e);
+    }
+
+    private ResponseEntity<Map<String, Object>> buildResponse(
+            HttpStatus status, Exception e) {
+
         Map<String, Object> map = new HashMap<>();
-        map.put("status", HttpStatus.UNAUTHORIZED.value());
+        map.put("status", status.value());
         map.put("message", e.getMessage());
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(map);
+
+        return ResponseEntity.status(status).body(map);
     }
 }
