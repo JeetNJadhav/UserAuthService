@@ -23,7 +23,7 @@ public class UserController {
 
     @GetMapping("/me")
     public UserDto getProfile(
-            @AuthenticationPrincipal SessionCache.Identity identity) {
+            @AuthenticationPrincipal SessionIdentity identity) {
 
         return userMapper.UserToUserProfileResDto(
                 userService.getProfile(identity.userId())
@@ -32,9 +32,9 @@ public class UserController {
 
     @PatchMapping("/me")
     public UserDto updateProfile(
-            @CookieValue(name = SessionCookieFactory.COOKIE_NAME, required = false) String token,
+            @AuthenticationPrincipal SessionIdentity identity,
             @RequestBody UpdateProfileReqDto reqDto){
-        return userMapper.UserToUserProfileResDto(userService.updateProfile(token, reqDto));
+        return userMapper.UserToUserProfileResDto(userService.updateProfile( identity.userId().toString(), reqDto));
     }
 
     @GetMapping("/{id}")

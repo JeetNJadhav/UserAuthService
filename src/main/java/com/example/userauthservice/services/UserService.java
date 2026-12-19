@@ -35,8 +35,9 @@ public class UserService implements IUserService {
 
     @Override
     @Transactional
-    public User updateProfile(String token, UpdateProfileReqDto reqDto) {
-        User user = authService.getAuthenticatedUser(token);
+    public User updateProfile(String userId, UpdateProfileReqDto reqDto) {
+        User user = userRepo.findById(UUID.fromString(userId))
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
 
         if(reqDto.getFirstName() != null) user.setFirstName(reqDto.getFirstName());
         if(reqDto.getLastName() != null) user.setLastName(reqDto.getLastName());

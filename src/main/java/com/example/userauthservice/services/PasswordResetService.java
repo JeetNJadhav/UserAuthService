@@ -7,9 +7,11 @@ import com.example.userauthservice.models.Status;
 import com.example.userauthservice.models.User;
 import com.example.userauthservice.models.UserSession;
 import com.example.userauthservice.repos.PasswordResetTokenRepo;
+import com.example.userauthservice.repos.SocialIdentityRepo;
 import com.example.userauthservice.repos.UserRepo;
 import com.example.userauthservice.repos.UserSessionRepo;
 import com.google.common.hash.Hashing;
+import lombok.AllArgsConstructor;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,44 +25,27 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class PasswordResetService implements IPasswordResetService {
+@AllArgsConstructor
+public class PasswordResetService {
 
     private final UserRepo userRepo;
     private final PasswordResetTokenRepo passwordResetTokenRepo;
     private final SessionProperties sessionProperties;
     private final JavaMailSender mailSender;
     private final PasswordEncoder passwordEncoder;
-    private final UserSessionRepo userSessionRepo;
-    private final SessionCache cache;
+    private final ISessionService sessionService;
+    private final SocialIdentityRepo socialIdentityRepo;
 
-    public PasswordResetService(
-            UserRepo userRepo,
-            PasswordResetTokenRepo passwordResetTokenRepo,
-            SessionProperties sessionProperties,
-            JavaMailSender mailSender,
-            PasswordEncoder passwordEncoder,
-            UserSessionRepo userSessionRepo,
-            SessionCache cache
-    ){
-        this.userRepo=userRepo;
-        this.passwordResetTokenRepo = passwordResetTokenRepo;
-        this.sessionProperties = sessionProperties;
-        this.mailSender = mailSender;
-        this.passwordEncoder = passwordEncoder;
-        this.userSessionRepo = userSessionRepo;
-        this.cache = cache;
-    }
 
-    @Override
     @Transactional
     public void requestPasswordReset(String emailId) {
         Optional<User> userDb = userRepo.findByEmailId(emailId);
         // Do not reveal whether the email is registered
         if (userDb.isEmpty()
-                || userDb.get().getGoogleSubject() != null) {
+                || userDb.get().getGoogleSubject() != null
+                || socialIdentityRepo.existsByUser(userDb.get())) {
             return;
         }
-
         User user = userDb.get();
 
         // Only the newest link is valid
@@ -96,7 +81,7 @@ public class PasswordResetService implements IPasswordResetService {
         mailSender.send(message);
     }
 
-    @Override
+
     @Transactional
     public void resetPassword(String token, String newPassword) {
 
@@ -124,6 +109,13 @@ public class PasswordResetService implements IPasswordResetService {
         // 4. Update the user's password
         User user = resetToken.getUser();
 
+        if (user.getGoogleSubject() != null
+                || socialIdentityRepo.existsByUser(user)) {
+            throw new InvalidResetTokenException(
+                    "Invalid or expired reset link"
+            );
+        }
+
         user.setPassword(passwordEncoder.encode(newPassword));
 
         userRepo.save(user);
@@ -133,21 +125,6 @@ public class PasswordResetService implements IPasswordResetService {
 
         passwordResetTokenRepo.save(resetToken);
 
-        // 6. Retrieve all active sessions
-        List<UserSession> sessions =
-                userSessionRepo.findAllByUserAndStatus(
-                        user,
-                        Status.ACTIVE
-                );
-
-        // 7. Invalidate MySQL sessions and revoke cached sessions
-        for (UserSession session : sessions) {
-
-            session.setStatus(Status.INACTIVE);
-
-            userSessionRepo.save(session);
-
-            cache.revoke(session.getToken());
-        }
+        sessionService.revokeAllSessions(user);
     }
 }

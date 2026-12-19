@@ -1,5 +1,6 @@
 package com.example.userauthservice.configs;
 
+import com.example.userauthservice.services.IAuthService;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -46,8 +47,8 @@ public class AuthConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             ClientRegistrationRepository registrations,
-            AuthService authService,
-            GoogleLoginHandler googleLoginHandler,
+            IAuthService authService,
+            SocialLoginHandler googleLoginHandler,
             @Value("${INTERNAL_KEY}") String internalKey
     ) throws Exception {
 
@@ -107,7 +108,7 @@ public class AuthConfig {
     private void configureGoogleLogin(
             HttpSecurity http,
             ClientRegistrationRepository registrations,
-            GoogleLoginHandler handler
+            SocialLoginHandler handler
     ) throws Exception {
 
         DefaultOAuth2AuthorizationRequestResolver resolver =

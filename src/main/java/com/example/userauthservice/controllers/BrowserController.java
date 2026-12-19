@@ -17,8 +17,8 @@ public class BrowserController {
     }
 
     @GetMapping("/internal/session")
-    public SessionCache.Identity session(
-            @AuthenticationPrincipal SessionCache.Identity identity) {
+    public SessionIdentity session(
+            @AuthenticationPrincipal SessionIdentity identity) {
 
         return identity;
     }

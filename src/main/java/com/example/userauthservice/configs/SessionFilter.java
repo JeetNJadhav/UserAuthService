@@ -1,8 +1,10 @@
 package com.example.userauthservice.configs;
 
 import com.example.userauthservice.services.AuthService;
+import com.example.userauthservice.services.IAuthService;
 import com.example.userauthservice.services.SessionCache;
 
+import com.example.userauthservice.services.SessionIdentity;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 
@@ -22,11 +24,11 @@ import java.util.Optional;
 
 public class SessionFilter extends OncePerRequestFilter {
 
-    private final AuthService authService;
+    private final IAuthService authService;
     private final byte[] internalKey;
 
     public SessionFilter(
-            AuthService authService,
+            IAuthService authService,
             String internalKey) {
 
         this.authService = authService;
@@ -60,7 +62,7 @@ public class SessionFilter extends OncePerRequestFilter {
 
         String token = extractToken(request);
 
-        Optional<SessionCache.Identity> identity =
+        Optional<SessionIdentity> identity =
                 authService.identity(token);
 
         SecurityContext context =
@@ -125,7 +127,7 @@ public class SessionFilter extends OncePerRequestFilter {
     }
 
     private UsernamePasswordAuthenticationToken createAuthentication(
-            SessionCache.Identity identity) {
+            SessionIdentity identity) {
 
         List<SimpleGrantedAuthority> authorities =
                 new ArrayList<>();

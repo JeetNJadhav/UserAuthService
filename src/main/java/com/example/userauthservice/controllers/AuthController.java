@@ -5,8 +5,8 @@ import com.example.userauthservice.configs.SessionProperties;
 import com.example.userauthservice.dtos.*;
 import com.example.userauthservice.mappers.UserMapper;
 import com.example.userauthservice.models.User;
-import com.example.userauthservice.services.AuthService;
-import com.example.userauthservice.services.IPasswordResetService;
+import com.example.userauthservice.services.IAuthService;
+import com.example.userauthservice.services.PasswordResetService;
 import jakarta.validation.Valid;
 import org.antlr.v4.runtime.misc.Pair;
 import org.springframework.http.HttpHeaders;
@@ -18,18 +18,18 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/auth")
 public class AuthController {
 
-    private final AuthService authService;
+    private final IAuthService authService;
     private final UserMapper userMapper;
     private final SessionProperties sessionProperties;
     private final SessionCookieFactory sessionCookieFactory;
-    private final IPasswordResetService passwordResetService;
+    private final PasswordResetService passwordResetService;
 
     public AuthController(
-            AuthService authService,
+            IAuthService authService,
             UserMapper userMapper,
             SessionProperties sessionProperties,
             SessionCookieFactory sessionCookieFactory,
-            IPasswordResetService passwordResetService
+            PasswordResetService passwordResetService
     ){
         this.authService = authService;
         this.userMapper = userMapper;
