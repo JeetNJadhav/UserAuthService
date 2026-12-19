@@ -5,6 +5,8 @@ import com.example.userauthservice.dtos.UpdateProfileReqDto;
 import com.example.userauthservice.dtos.UserDto;
 import com.example.userauthservice.mappers.UserMapper;
 import com.example.userauthservice.services.IUserService;
+import com.example.userauthservice.services.SessionCache;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -21,8 +23,11 @@ public class UserController {
 
     @GetMapping("/me")
     public UserDto getProfile(
-            @CookieValue(name = SessionCookieFactory.COOKIE_NAME, required = false) String token){
-        return userMapper.UserToUserProfileResDto(userService.getProfile(token));
+            @AuthenticationPrincipal SessionCache.Identity identity) {
+
+        return userMapper.UserToUserProfileResDto(
+                userService.getProfile(identity.userId())
+        );
     }
 
     @PatchMapping("/me")

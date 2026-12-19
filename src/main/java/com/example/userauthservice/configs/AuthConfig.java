@@ -1,43 +1,137 @@
 package com.example.userauthservice.configs;
 
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.MacAlgorithm;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.*;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+
+import com.example.userauthservice.services.AuthService;
 
 import javax.crypto.SecretKey;
+import java.util.Base64;
 
 @Configuration
 public class AuthConfig {
 
     @Bean
-    public PasswordEncoder passwordEncoder(){
+    public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
-    public SecretKey secretKey(){
-        MacAlgorithm macAlgorithm = Jwts.SIG.HS256;
-        SecretKey secretKey = macAlgorithm.key().build();
-        return secretKey;
+    public SecretKey secretKey(
+            @Value("${JWT_KEY_BASE64}") String key) {
+
+        byte[] bytes = Base64.getDecoder().decode(key);
+
+        if (bytes.length != 32) {
+            throw new IllegalArgumentException(
+                    "Expected 32 JWT key bytes"
+            );
+        }
+
+        return Keys.hmacShaKeyFor(bytes);
     }
 
-    // CSRF disabled and all requests are permitted
-    // .requestMatchers("/register", "/login").permitAll() no auth on this endpoint
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity httpSecurity) throws Exception {
+            HttpSecurity http,
+            ClientRegistrationRepository registrations,
+            AuthService authService,
+            GoogleLoginHandler googleLoginHandler,
+            @Value("${INTERNAL_KEY}") String internalKey
+    ) throws Exception {
 
-        httpSecurity
-                .csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests(auth -> auth
-                        .anyRequest().permitAll()
+        // 1. Disable unused default functionality
+        http.requestCache(cache -> cache.disable());
+        http.logout(logout -> logout.disable());
+
+        // 2. Register our authentication filter
+        http.addFilterBefore(
+                new SessionFilter(authService, internalKey),
+                AnonymousAuthenticationFilter.class
+        );
+
+        // 3. Return 401 for unauthenticated requests
+        http.exceptionHandling(exception ->
+                exception.authenticationEntryPoint(
+                        new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)
+                )
+        );
+
+        // 4. Configure endpoint permissions
+        http.authorizeHttpRequests(auth -> auth
+
+                .requestMatchers(
+                        "/auth/register",
+                        "/auth/login",
+                        "/auth/logout",
+                        "/auth/validate",
+                        "/auth/csrf",
+                        "/auth/signin",
+                        "/auth/password-reset/**",
+                        "/oauth2/authorization/google",
+                        "/login/oauth2/code/google",
+                        "/error"
+                ).permitAll()
+
+                .requestMatchers(
+                        "/users/me",
+                        "/internal/session"
+                ).authenticated()
+
+                .requestMatchers("/users/*").hasRole("ADMIN")
+
+                .anyRequest().denyAll()
+        );
+
+        // 5. Configure Google OAuth
+        configureGoogleLogin(
+                http,
+                registrations,
+                googleLoginHandler
+        );
+
+        return http.build();
+    }
+
+    private void configureGoogleLogin(
+            HttpSecurity http,
+            ClientRegistrationRepository registrations,
+            GoogleLoginHandler handler
+    ) throws Exception {
+
+        DefaultOAuth2AuthorizationRequestResolver resolver =
+                new DefaultOAuth2AuthorizationRequestResolver(
+                        registrations,
+                        "/oauth2/authorization"
                 );
 
-        return httpSecurity.build();
+        resolver.setAuthorizationRequestCustomizer(
+                OAuth2AuthorizationRequestCustomizers.withPkce()
+        );
+
+        http.oauth2Login(oauth -> oauth
+
+                .authorizedClientRepository(
+                        new HttpSessionOAuth2AuthorizedClientRepository()
+                )
+
+                .authorizationEndpoint(endpoint ->
+                        endpoint.authorizationRequestResolver(resolver)
+                )
+
+                .successHandler(handler)
+                .failureHandler(handler)
+        );
     }
 }
