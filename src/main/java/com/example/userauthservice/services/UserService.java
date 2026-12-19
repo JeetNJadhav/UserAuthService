@@ -1,7 +1,9 @@
 package com.example.userauthservice.services;
 
 import com.example.userauthservice.dtos.UpdateProfileReqDto;
+import com.example.userauthservice.exceptions.UnauthorizedException;
 import com.example.userauthservice.exceptions.UserNotFoundException;
+import com.example.userauthservice.models.Status;
 import com.example.userauthservice.models.User;
 import com.example.userauthservice.repos.UserRepo;
 import org.springframework.stereotype.Service;
@@ -22,8 +24,13 @@ public class UserService implements IUserService {
     }
 
     @Override
-    public User getProfile(String token) {
-        return authService.getAuthenticatedUser(token);
+    public User getProfile(UUID userId) {
+
+        return userRepo.findById(userId)
+                .filter(user -> user.getStatus() == Status.ACTIVE)
+                .orElseThrow(() ->
+                        new UnauthorizedException("User not found or inactive")
+                );
     }
 
     @Override

@@ -15,16 +15,20 @@ import com.example.userauthservice.models.UserSession;
 import com.example.userauthservice.repos.RoleRepo;
 import com.example.userauthservice.repos.UserRepo;
 import com.example.userauthservice.repos.UserSessionRepo;
+import com.google.common.hash.Hashing;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import org.antlr.v4.runtime.misc.Pair;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @Service
@@ -37,10 +41,12 @@ public class AuthService implements IAuthService{
     private final UserMapper userMapper;
     private final SecretKey secretKey;
     private final SessionProperties sessionProperties;
+    private final SessionCache cache;
 
     public AuthService(UserRepo userRepo, PasswordEncoder passwordEncoder,
                        RoleRepo roleRepo, UserMapper userMapper, SecretKey secretKey,
-                       UserSessionRepo userSessionRepo, SessionProperties sessionProperties){
+                       UserSessionRepo userSessionRepo, SessionProperties sessionProperties,
+                       SessionCache cache){
         this.userRepo = userRepo;
         this.passwordEncoder = passwordEncoder;
         this.roleRepo = roleRepo;
@@ -48,6 +54,7 @@ public class AuthService implements IAuthService{
         this.secretKey = secretKey;
         this.userSessionRepo = userSessionRepo;
         this.sessionProperties = sessionProperties;
+        this.cache = cache;
     }
 
     @Transactional
@@ -58,17 +65,118 @@ public class AuthService implements IAuthService{
         User user = userMapper.RegisterUserReqDtoToUser(reqDto);
         user.setPassword(passwordEncoder.encode(reqDto.getPassword()));
 
+        return saveNewUser(user);
+    }
+
+    @Override
+    public Pair<User, String> loginUser(LoginUserReqDto reqDto) {
+        Optional<User> userDb = userRepo.findByEmailId(reqDto.getEmailId());
+
+        if(userDb.isEmpty())
+            throw new InvalidCredentialsException("Invalid email or password");
+
+        if(!passwordEncoder.matches(reqDto.getPassword(), userDb.get().getPassword()))
+            throw new InvalidCredentialsException("Invalid email or password");
+
+        String token = createSession(userDb.get());
+
+        return new Pair<>(userDb.get(), token);
+    }
+
+    @Override
+    @Transactional
+    public void logout(String token) {
+
+        if (token == null || token.isBlank()) {
+            return;
+        }
+
+        String key = digest(token);
+
+        userSessionRepo.findByToken(key)
+                .ifPresent(session ->
+                        session.setStatus(Status.INACTIVE)
+                );
+
+        cache.revoke(key);
+    }
+
+    @Override
+    public Boolean validateToken(String token) {
+        return identity(token).isPresent();
+    }
+
+    public User getAuthenticatedUser(String token) {
+        Optional<UserSession> session = findActiveSession(token);
+        if(session.isPresent()){
+            return session.get().getUser();
+        } else {
+            throw new UnauthorizedException("Invalid or expired session");
+        }
+    }
+
+    @Transactional
+    public String loginGoogle(OidcIdToken id) {
+
+        String subject = id.getSubject();
+        String email = id.getEmail();
+
+        if (subject == null || subject.isBlank()
+                || email == null || email.isBlank()
+                || !Boolean.TRUE.equals(id.getEmailVerified())) {
+
+            throw new UnauthorizedException(
+                    "Unverified Google identity"
+            );
+        }
+
+        User user = userRepo.findByGoogleSubject(subject)
+                .orElseGet(() -> {
+
+                    if (userRepo.findByEmailId(email).isPresent()) {
+                        throw new EmailAlreadyInUseException(
+                                "Use the original login method"
+                        );
+                    }
+
+                    User fresh = new User();
+
+                    fresh.setGoogleSubject(subject);
+                    fresh.setEmailId(email);
+                    fresh.setFirstName(id.getGivenName());
+                    fresh.setLastName(id.getFamilyName());
+
+                    fresh.setPassword(passwordEncoder.encode(
+                            UUID.randomUUID().toString()
+                    ));
+
+                    return saveNewUser(fresh);
+                });
+
+        if (user.getStatus() != Status.ACTIVE) {
+            throw new UnauthorizedException("Inactive user");
+        }
+
+        return createSession(user);
+    }
+
+    private User saveNewUser(User user) {
+
         Set<Role> roleList = new HashSet<>();
+
         Optional<Role> role = roleRepo.findByValue("ROLE_USER");
-        if(role.isEmpty()){
+
+        if (role.isEmpty()) {
             Role newRole = new Role();
             newRole.setValue("ROLE_USER");
+
             roleList.add(roleRepo.save(newRole));
         } else {
             roleList.add(role.get());
         }
 
         user.setRoleList(roleList);
+
         return userRepo.save(user);
     }
 
@@ -88,6 +196,8 @@ public class AuthService implements IAuthService{
 
         String token = Jwts.builder()
                 .claims(claims)
+                .id(UUID.randomUUID().toString())
+                .subject(user.getId().toString())
                 .issuedAt(new Date(currentTime))
                 .expiration(new Date(expiryTime))
                 .signWith(secretKey)
@@ -95,26 +205,17 @@ public class AuthService implements IAuthService{
 
         UserSession userSession = new UserSession();
         userSession.setExpiry(expiryTime);
-        userSession.setToken(token);
+        userSession.setToken(digest(token));
         userSession.setUser(user);
         userSessionRepo.save(userSession);
 
         return token;
     }
 
-    @Override
-    public Pair<User, String> loginUser(LoginUserReqDto reqDto) {
-        Optional<User> userDb = userRepo.findByEmailId(reqDto.getEmailId());
-
-        if(userDb.isEmpty())
-            throw new InvalidCredentialsException("Invalid email or password");
-
-        if(!passwordEncoder.matches(reqDto.getPassword(), userDb.get().getPassword()))
-            throw new InvalidCredentialsException("Invalid email or password");
-
-        String token = createSession(userDb.get());
-
-        return new Pair<>(userDb.get(), token);
+    private String digest(String token) {
+        return Hashing.sha256()
+                .hashString(token, StandardCharsets.UTF_8)
+                .toString();
     }
 
     private Optional<UserSession> findActiveSession(String token) {
@@ -171,28 +272,73 @@ public class AuthService implements IAuthService{
         return Optional.of(session);
     }
 
-    @Override
-    public Boolean validateToken(String token) {
-        return findActiveSession(token).isPresent();
+    private SessionCache.Identity fromDatabase(String digest) {
+
+        UserSession session = userSessionRepo
+                .findByToken(digest)
+                .orElse(null);
+
+        if (session == null
+                || session.getStatus() != Status.ACTIVE
+                || session.getExpiry() <= System.currentTimeMillis()) {
+            return null;
+        }
+
+        User user = session.getUser();
+
+        if (user.getStatus() != Status.ACTIVE) {
+            return null;
+        }
+
+        Set<String> roles = new HashSet<>();
+
+        for (Role role : user.getRoleList()) {
+            if (role.getStatus() == Status.ACTIVE) {
+                roles.add(role.getValue());
+            }
+        }
+
+        return new SessionCache.Identity(
+                user.getId(),
+                Set.copyOf(roles),
+                session.getExpiry()
+        );
     }
 
-    public User getAuthenticatedUser(String token) {
-        Optional<UserSession> session = findActiveSession(token);
-        if(session.isPresent()){
-            return session.get().getUser();
-        } else {
-            throw new UnauthorizedException("Invalid or expired session");
+    public Optional<SessionCache.Identity> identity(String token) {
+
+        if (token == null || token.isBlank()) {
+            return Optional.empty();
+        }
+
+        try {
+            Jws<Claims> signed = Jwts.parser()
+                    .verifyWith(secretKey)
+                    .build()
+                    .parseSignedClaims(token);
+
+            Claims claims = signed.getPayload();
+
+            if (!"HS256".equals(signed.getHeader().getAlgorithm())
+                    || claims.getExpiration() == null) {
+                return Optional.empty();
+            }
+
+            SessionCache.Identity identity = cache.load(
+                    digest(token),
+                    this::fromDatabase
+            );
+
+            if (identity == null
+                    || identity.expiry() <= System.currentTimeMillis()
+                    || !identity.userId().toString().equals(claims.getSubject())) {
+                return Optional.empty();
+            }
+
+            return Optional.of(identity);
+
+        } catch (JwtException | IllegalArgumentException exception) {
+            return Optional.empty();
         }
     }
-
-    @Override
-    public void logout(String token) {
-        if(token == null || token.isBlank()) return;
-        Optional<UserSession> session = userSessionRepo.findByToken(token);
-        if(session.isEmpty()) return;
-        session.get().setStatus(Status.INACTIVE);
-        userSessionRepo.save(session.get());
-    }
-
-
 }

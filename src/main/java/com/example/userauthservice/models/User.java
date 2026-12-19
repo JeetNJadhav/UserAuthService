@@ -22,6 +22,9 @@ public class User extends BaseModel{
     private String password;
     private String phoneNumber;
 
+    @Column(unique = true, length = 255)
+    private String googleSubject;
+
     @ManyToMany
     @JoinTable(
             name = "users_roles",
