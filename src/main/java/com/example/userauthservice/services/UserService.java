@@ -15,11 +15,9 @@ import java.util.UUID;
 @Service
 public class UserService implements IUserService {
 
-    private final IAuthService authService;
     private final UserRepo userRepo;
 
-    public UserService(IAuthService authService, UserRepo userRepo){
-        this.authService = authService;
+    public UserService(UserRepo userRepo) {
         this.userRepo = userRepo;
     }
 

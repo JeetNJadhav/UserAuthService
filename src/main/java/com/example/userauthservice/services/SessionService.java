@@ -120,6 +120,7 @@ public class SessionService implements ISessionService{
         cache.revoke(digest);
     }
 
+    @Override
     @Transactional
     public void revokeAllSessions(User user) {
 

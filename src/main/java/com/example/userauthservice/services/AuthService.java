@@ -3,25 +3,19 @@ package com.example.userauthservice.services;
 import com.example.userauthservice.dtos.LoginUserReqDto;
 import com.example.userauthservice.dtos.RegisterUserReqDto;
 import com.example.userauthservice.dtos.SocialUserDetails;
-import com.example.userauthservice.exceptions.EmailAlreadyInUseException;
 import com.example.userauthservice.exceptions.InvalidCredentialsException;
 import com.example.userauthservice.exceptions.UnauthorizedException;
 import com.example.userauthservice.models.Status;
 import com.example.userauthservice.models.User;
-import com.example.userauthservice.repos.SocialIdentityRepo;
 import com.example.userauthservice.repos.UserRepo;
 import com.example.userauthservice.services.strategies.SocialLoginStrategy;
 import lombok.AllArgsConstructor;
-import org.antlr.v4.runtime.misc.Pair;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
 
 @Service
 @AllArgsConstructor
@@ -32,7 +26,7 @@ public class AuthService implements IAuthService {
     private final IRegistrationService registrationService;
     private final ISessionService sessionService;
     private final List<SocialLoginStrategy> socialLoginStrategies;
-    private final SocialIdentityRepo socialIdentityRepo;
+    private final PasswordLoginPolicy passwordLoginPolicy;
 
     @Override
     public User registerUser(RegisterUserReqDto reqDto) {
@@ -42,29 +36,16 @@ public class AuthService implements IAuthService {
 
     @Override
     @Transactional
-    public Pair<User, String> loginUser(LoginUserReqDto reqDto) {
+    public LoginResult loginUser(LoginUserReqDto reqDto) {
+        User user = userRepo.findByEmailId(reqDto.getEmailId())
+                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
 
-        Optional<User> userDb = userRepo.findByEmailId(reqDto.getEmailId());
-
-        if(userDb.isEmpty())
+        if (!passwordLoginPolicy.isAllowed(user)
+                || !passwordEncoder.matches(reqDto.getPassword(), user.getPassword())) {
             throw new InvalidCredentialsException("Invalid email or password");
-
-        User user = userDb.get();
-
-        if (user.getStatus() != Status.ACTIVE
-                || user.getGoogleSubject() != null
-                || socialIdentityRepo.existsByUser(user)
-                || !passwordEncoder.matches(
-                reqDto.getPassword(), user.getPassword())) {
-
-            throw new InvalidCredentialsException(
-                    "Invalid email or password"
-            );
         }
 
-        String token = sessionService.createSession(userDb.get());
-
-        return new Pair<>(userDb.get(), token);
+        return new LoginResult(user, sessionService.createSession(user));
     }
 
     @Override
@@ -76,14 +57,9 @@ public class AuthService implements IAuthService {
     @Override
     public Boolean validateToken(String token) {
 
-        return identity(token).isPresent();
+        return sessionService.identity(token).isPresent();
     }
 
-    @Override
-    public Optional<SessionIdentity> identity(String token) {
-
-        return sessionService.identity(token);
-    }
     @Override
     @Transactional
     public String loginSocial(String provider, OAuth2User oauthUser) {

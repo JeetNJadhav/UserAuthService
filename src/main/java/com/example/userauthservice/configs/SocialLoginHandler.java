@@ -1,6 +1,5 @@
 package com.example.userauthservice.configs;
 
-import com.example.userauthservice.services.AuthService;
 import com.example.userauthservice.exceptions.EmailAlreadyInUseException;
 import com.example.userauthservice.exceptions.UnauthorizedException;
 
@@ -50,9 +49,6 @@ public class SocialLoginHandler implements
             Authentication authentication
     ) throws IOException {
 
-//        OidcUser googleUser =
-//                (OidcUser) authentication.getPrincipal();
-
         clearTemporarySession(request);
 
         try {
@@ -70,10 +66,6 @@ public class SocialLoginHandler implements
             OAuth2User oauthUser = oauthToken.getPrincipal();
 
             String token = authService.loginSocial(provider, oauthUser);
-
-//            String token = authService.loginGoogle(
-//                    googleUser.getIdToken()
-//            );
 
             response.addHeader(
                     "Set-Cookie",

@@ -1,8 +1,6 @@
 package com.example.userauthservice.configs;
 
-import com.example.userauthservice.services.AuthService;
-import com.example.userauthservice.services.IAuthService;
-import com.example.userauthservice.services.SessionCache;
+import com.example.userauthservice.services.ISessionService;
 
 import com.example.userauthservice.services.SessionIdentity;
 import jakarta.servlet.*;
@@ -24,14 +22,14 @@ import java.util.Optional;
 
 public class SessionFilter extends OncePerRequestFilter {
 
-    private final IAuthService authService;
+    private final ISessionService sessionService;
     private final byte[] internalKey;
 
     public SessionFilter(
-            IAuthService authService,
+            ISessionService sessionService,
             String internalKey) {
 
-        this.authService = authService;
+        this.sessionService = sessionService;
 
         if (internalKey.length() < 32) {
             throw new IllegalArgumentException(
@@ -63,7 +61,7 @@ public class SessionFilter extends OncePerRequestFilter {
         String token = extractToken(request);
 
         Optional<SessionIdentity> identity =
-                authService.identity(token);
+                sessionService.identity(token);
 
         SecurityContext context =
                 SecurityContextHolder.createEmptyContext();

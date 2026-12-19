@@ -1,11 +1,10 @@
 package com.example.userauthservice.controllers;
 
-import com.example.userauthservice.configs.SessionCookieFactory;
 import com.example.userauthservice.dtos.UpdateProfileReqDto;
 import com.example.userauthservice.dtos.UserDto;
 import com.example.userauthservice.mappers.UserMapper;
 import com.example.userauthservice.services.IUserService;
-import com.example.userauthservice.services.SessionCache;
+import com.example.userauthservice.services.SessionIdentity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 

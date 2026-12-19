@@ -1,6 +1,6 @@
 package com.example.userauthservice.controllers;
 
-import com.example.userauthservice.services.SessionCache;
+import com.example.userauthservice.services.SessionIdentity;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

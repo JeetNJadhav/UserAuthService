@@ -1,5 +1,7 @@
 package com.example.userauthservice.services;
 
+import com.example.userauthservice.exceptions.UnauthorizedException;
+import com.example.userauthservice.models.Status;
 import com.example.userauthservice.dtos.RegisterUserReqDto;
 import com.example.userauthservice.dtos.SocialUserDetails;
 import com.example.userauthservice.exceptions.EmailAlreadyInUseException;
@@ -79,9 +81,12 @@ public class RegistrationService implements IRegistrationService{
                         details.providerUserId()
                 );
 
-        if(identity.isPresent()) {
-
-            return identity.get().getUser();
+        if (identity.isPresent()) {
+            SocialIdentity linked = identity.get();
+            if (linked.getStatus() != Status.ACTIVE) {
+                throw new UnauthorizedException("Social login is disabled");
+            }
+            return linked.getUser();
         }
 
         Optional<User> existingUser = Optional.empty();
