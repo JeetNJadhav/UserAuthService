@@ -12,14 +12,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class SessionService implements ISessionService{
+public class SessionService implements ISessionService {
 
     private final UserSessionRepo userSessionRepo;
     private final IJwtService jwtService;
@@ -46,7 +46,6 @@ public class SessionService implements ISessionService{
     }
 
     @Override
-    @Transactional(readOnly = true)
     public Optional<SessionIdentity> identity(String token) {
 
         Optional<Claims> verified = jwtService.verifyToken(token);
@@ -55,7 +54,16 @@ public class SessionService implements ISessionService{
             return Optional.empty();
         }
 
-        SessionIdentity identity = cache.load(
+        UUID subject;
+        try {
+            String value = verified.get().getSubject();
+            if (value == null) return Optional.empty();
+            subject = UUID.fromString(value);
+        } catch (IllegalArgumentException invalidSubject) {
+            return Optional.empty();
+        }
+
+        SessionIdentity identity = cache.load(subject,
                 jwtService.digest(token),
                 this::fromDatabase
         );
@@ -112,29 +120,18 @@ public class SessionService implements ISessionService{
 
         String digest = jwtService.digest(token);
 
-        userSessionRepo.findByToken(digest)
-                .ifPresent(session ->
-                        session.setStatus(Status.INACTIVE)
-                );
-
-        cache.revoke(digest);
+        userSessionRepo.findByToken(digest).ifPresent(session -> {
+            session.setStatus(Status.INACTIVE);
+            // Other devices reload once and remain signed in.
+            cache.invalidateUser(session.getUser().getId());
+        });
     }
 
     @Override
     @Transactional
     public void revokeAllSessions(User user) {
-
-        List<UserSession> sessions =
-                userSessionRepo.findAllByUserAndStatus(
-                        user,
-                        Status.ACTIVE
-                );
-
-        for (UserSession session : sessions) {
-
-            session.setStatus(Status.INACTIVE);
-
-            cache.revoke(session.getToken());
-        }
+        userSessionRepo.findAllByUserAndStatus(user, Status.ACTIVE)
+                .forEach(session -> session.setStatus(Status.INACTIVE));
+        cache.invalidateUser(user.getId());
     }
 }
