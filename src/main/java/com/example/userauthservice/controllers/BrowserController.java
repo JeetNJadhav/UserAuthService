@@ -6,6 +6,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -16,7 +18,10 @@ public class BrowserController {
         return token;
     }
 
-    @GetMapping("/internal/session")
+    @RequestMapping(
+            path = "/internal/session",
+            method = {RequestMethod.GET, RequestMethod.POST}
+    )
     public SessionIdentity session(
             @AuthenticationPrincipal SessionIdentity identity) {
 
