@@ -1,5 +1,6 @@
 package com.example.userauthservice.configs;
 
+import com.example.userauthservice.services.ISessionService;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -13,8 +14,6 @@ import org.springframework.security.oauth2.client.web.*;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-
-import com.example.userauthservice.services.AuthService;
 
 import javax.crypto.SecretKey;
 import java.util.Base64;
@@ -46,8 +45,8 @@ public class AuthConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             ClientRegistrationRepository registrations,
-            AuthService authService,
-            GoogleLoginHandler googleLoginHandler,
+            ISessionService sessionService,
+            SocialLoginHandler socialLoginHandler,
             @Value("${INTERNAL_KEY}") String internalKey
     ) throws Exception {
 
@@ -57,7 +56,7 @@ public class AuthConfig {
 
         // 2. Register our authentication filter
         http.addFilterBefore(
-                new SessionFilter(authService, internalKey),
+                new SessionFilter(sessionService, internalKey),
                 AnonymousAuthenticationFilter.class
         );
 
@@ -98,7 +97,7 @@ public class AuthConfig {
         configureGoogleLogin(
                 http,
                 registrations,
-                googleLoginHandler
+                socialLoginHandler
         );
 
         return http.build();
@@ -107,7 +106,7 @@ public class AuthConfig {
     private void configureGoogleLogin(
             HttpSecurity http,
             ClientRegistrationRepository registrations,
-            GoogleLoginHandler handler
+            SocialLoginHandler handler
     ) throws Exception {
 
         DefaultOAuth2AuthorizationRequestResolver resolver =

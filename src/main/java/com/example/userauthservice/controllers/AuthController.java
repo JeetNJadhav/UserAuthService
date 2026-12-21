@@ -4,11 +4,10 @@ import com.example.userauthservice.configs.SessionCookieFactory;
 import com.example.userauthservice.configs.SessionProperties;
 import com.example.userauthservice.dtos.*;
 import com.example.userauthservice.mappers.UserMapper;
-import com.example.userauthservice.models.User;
-import com.example.userauthservice.services.AuthService;
-import com.example.userauthservice.services.IPasswordResetService;
+import com.example.userauthservice.services.IAuthService;
+import com.example.userauthservice.services.PasswordResetService;
 import jakarta.validation.Valid;
-import org.antlr.v4.runtime.misc.Pair;
+import com.example.userauthservice.services.LoginResult;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,18 +17,18 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/auth")
 public class AuthController {
 
-    private final AuthService authService;
+    private final IAuthService authService;
     private final UserMapper userMapper;
     private final SessionProperties sessionProperties;
     private final SessionCookieFactory sessionCookieFactory;
-    private final IPasswordResetService passwordResetService;
+    private final PasswordResetService passwordResetService;
 
     public AuthController(
-            AuthService authService,
+            IAuthService authService,
             UserMapper userMapper,
             SessionProperties sessionProperties,
             SessionCookieFactory sessionCookieFactory,
-            IPasswordResetService passwordResetService
+            PasswordResetService passwordResetService
     ){
         this.authService = authService;
         this.userMapper = userMapper;
@@ -46,14 +45,14 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<LoginUserResDto> login(@Valid @RequestBody LoginUserReqDto reqDto){
-        Pair<User, String> userDetails = authService.loginUser(reqDto);
+        LoginResult userDetails = authService.loginUser(reqDto);
 
         HttpHeaders headers = new HttpHeaders();
 
         headers.add(HttpHeaders.SET_COOKIE,
-                sessionCookieFactory.create(userDetails.b, sessionProperties.getSessionDurationMs()).toString());
+                sessionCookieFactory.create(userDetails.token(), sessionProperties.getSessionDurationMs()).toString());
 
-        return ResponseEntity.status(HttpStatus.OK).headers(headers).body(userMapper.UserToLoginUserResDto(userDetails.a));
+        return ResponseEntity.status(HttpStatus.OK).headers(headers).body(userMapper.UserToLoginUserResDto(userDetails.user()));
     }
 
     @PostMapping("/validate")
@@ -62,10 +61,9 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(@CookieValue(name = SessionCookieFactory.COOKIE_NAME) String token){
+    public ResponseEntity<Void> logout(@CookieValue(name = SessionCookieFactory.COOKIE_NAME, required = false) String token){
         authService.logout(token);
         HttpHeaders headers = new HttpHeaders();
-        System.out.println("Factory-----> "+sessionCookieFactory.clear());
         headers.add(HttpHeaders.SET_COOKIE, sessionCookieFactory.clear().toString());
         return ResponseEntity.status(HttpStatus.NO_CONTENT).headers(headers).build();
     }

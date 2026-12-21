@@ -1,6 +1,6 @@
 package com.example.userauthservice.controllers;
 
-import com.example.userauthservice.services.SessionCache;
+import com.example.userauthservice.services.SessionIdentity;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,8 +17,8 @@ public class BrowserController {
     }
 
     @GetMapping("/internal/session")
-    public SessionCache.Identity session(
-            @AuthenticationPrincipal SessionCache.Identity identity) {
+    public SessionIdentity session(
+            @AuthenticationPrincipal SessionIdentity identity) {
 
         return identity;
     }
