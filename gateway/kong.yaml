@@ -1,0 +1,71 @@
+_format_version: "3.0"
+services:
+  - name: user-auth
+    url: http://host.docker.internal:9000
+    retries: 0
+    plugins:
+      - name: delegated-session
+        config: {mode: auth}
+    routes:
+      - name: browser
+        strip_path: false
+        methods: [GET]
+        paths: ['~^/(auth/(csrf|signin)|oauth2/authorization/google|login/oauth2/code/google)$']
+      - name: profile
+        strip_path: false
+        methods: [GET, PATCH]
+        paths: ['~^/users/me$']
+      - name: logout
+        strip_path: false
+        methods: [POST]
+        paths: ['~^/auth/logout$']
+      - name: login
+        strip_path: false
+        methods: [POST]
+        paths: ['~^/auth/login$']
+        plugins:
+          - name: rate-limiting
+            config: {minute: 10, policy: local, limit_by: ip}
+      - name: register
+        strip_path: false
+        methods: [POST]
+        paths: ['~^/auth/register$']
+        plugins:
+          - name: rate-limiting
+            config: {minute: 5, policy: local, limit_by: ip}
+      - name: reset
+        strip_path: false
+        methods: [POST]
+        paths: ['~^/auth/password-reset/(request|confirm)$']
+        plugins:
+          - name: rate-limiting
+            config: {minute: 5, policy: local, limit_by: ip}
+  - name: catalog
+    url: http://host.docker.internal:9001
+    retries: 0
+    routes:
+      - name: browse
+        strip_path: false
+        methods: [GET, HEAD]
+        paths: ['~^/(products(/[a-zA-Z0-9_-]+)?|categories)$']
+        plugins:
+          - name: delegated-session
+            config: {mode: public}
+      - name: catalog-protected
+        strip_path: false
+        methods: [POST, PUT, DELETE]
+        paths: ['~^/(products(/[a-zA-Z0-9_-]+)?|categories)$']
+        plugins:
+          - name: delegated-session
+            config: {mode: protected}
+  - name: payment
+    url: http://host.docker.internal:9002
+    retries: 0
+    routes:
+      - name: payment-link
+        strip_path: false
+        methods: [POST]
+        paths: ['~^/payment$']
+        plugins:
+          - name: delegated-session
+            config: {mode: protected}
