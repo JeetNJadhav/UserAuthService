@@ -86,7 +86,7 @@ class AuthRegressionTest {
     @Test
     void disabledSocialIdentityCannotSignInEvenWhenUserIsActive() {
         RegistrationService registration = new RegistrationService(users, mock(RoleRepo.class),
-                encoder, mock(UserMapper.class), identities);
+                encoder, mock(UserMapper.class), identities, events);
         SocialIdentity identity = new SocialIdentity();
         identity.setUser(user);
         identity.setStatus(Status.INACTIVE);

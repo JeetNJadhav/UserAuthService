@@ -1,5 +1,7 @@
 package com.example.userauthservice.services;
 
+import com.example.userauthservice.events.UserEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.example.userauthservice.exceptions.UnauthorizedException;
 import com.example.userauthservice.models.Status;
 import com.example.userauthservice.dtos.RegisterUserReqDto;
@@ -32,6 +34,7 @@ public class RegistrationService implements IRegistrationService{
     private final PasswordEncoder passwordEncoder;
     private final UserMapper userMapper;
     private final SocialIdentityRepo socialIdentityRepo;
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional
@@ -67,7 +70,9 @@ public class RegistrationService implements IRegistrationService{
 
         user.setRoleList(roleList);
 
-        return userRepo.save(user);
+        User saved = userRepo.save(user);
+        events.publishEvent(UserEvent.registered(saved.getId(), saved.getEmailId()));
+        return saved;
     }
 
     @Override
